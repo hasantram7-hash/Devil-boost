@@ -1,0 +1,6 @@
+{
+  "name": "DevilBoost",
+  "description": "Background Memory Cleaner, Game Launcher, Live Telemetry Monitor, Screen Recorder, and In-Game Control Center with a frosted dark-glass interface.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">DevilBoost</string>
+
+    <!-- 3-Tab Navigation -->
+    <string name="nav_games">Games</string>
+    <string name="nav_clips">Clips</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Permissions -->
+    <string name="permissions_title">System Access</string>
+    <string name="permissions_subtitle">Enable display overlay and usage access so the side edge handle appears automatically inside your games.</string>
+    <string name="permissions_continue">Done</string>
+    <string name="permissions_grant">Allow</string>
+
+    <!-- Home -->
+    <string name="hero_boost_ready">BOOST</string>
+    <string name="hero_boost_running">CLEANING</string>
+    <string name="home_launcher_title">Game Launcher</string>
+    <string name="home_add_game">Add Game</string>
+
+    <!-- Screens -->
+    <string name="screen_clips">Clips</string>
+    <string name="screen_settings">Settings</string>
+</resources>

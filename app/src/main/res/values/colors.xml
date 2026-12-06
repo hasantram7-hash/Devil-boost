@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="devil_black">#0B0B0F</color>
+    <color name="devil_surface">#16161C</color>
+    <color name="devil_red">#E5101D</color>
+    <color name="devil_ember">#FF4D2E</color>
+    <color name="ic_launcher_bg">#0F1015</color>
+</resources>
