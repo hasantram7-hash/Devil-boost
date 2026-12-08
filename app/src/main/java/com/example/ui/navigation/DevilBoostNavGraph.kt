@@ -263,7 +263,7 @@ fun DevilBoostNavGraph(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
-                                .padding(bottom = 14.dp, start = 24.dp, end = 24.dp)
+                                .padding(bottom = 14.dp, start = 16.dp, end = 16.dp)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -278,8 +278,8 @@ fun DevilBoostNavGraph(
                                         )
                                     )
                                     .border(0.6.dp, SpecularHairline, CircleShape)
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 tabs.forEach { tab ->
@@ -298,23 +298,25 @@ fun DevilBoostNavGraph(
                                                 interactionSource = remember { MutableInteractionSource() },
                                                 indication = null
                                             ) { navigateTab(tab.route) }
-                                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                                            .padding(horizontal = 12.dp, vertical = 9.dp)
                                             .testTag(tab.tag),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Icon(
                                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                                             contentDescription = label,
                                             tint = if (selected) TextPrimary else TextSecondary,
-                                            modifier = Modifier.size(19.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                         Text(
                                             text = label,
                                             style = MaterialTheme.typography.labelLarge.copy(
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                                             ),
-                                            color = if (selected) TextPrimary else TextSecondary
+                                            color = if (selected) TextPrimary else TextSecondary,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }

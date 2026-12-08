@@ -15,6 +15,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -81,6 +82,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -159,16 +161,21 @@ data class OverlayHudState(
 
 /**
  * Smart "Blink-to-Thin" Side Edge Handle:
- * Pulses crimson glow once (~1.2s) when appearing over a game/app, then shrinks into a slim
- * vertical translucent glass pill (8.dp wide x 64.dp tall) with a glowing crimson inner bar
- * (#E5101D) docked flush to the screen edge. Swipe-in or tap opens the Control Center.
+ * Pulses crimson glow for ~1.2s when appearing over a game/app, then shrinks its visual bar into
+ * a sleek visible slim pill (6.dp wide x 68.dp tall) with a glowing Blood Red (#E5101D) core and
+ * translucent dark glass rim (minAlpha = 0.75f, never fades to 0f).
+ * Wrapped in a generous 28.dp x 96.dp transparent edge hitbox supporting inward horizontal swipe,
+ * single tap to open, and vertical drag to slide along the screen edge.
  */
 @Composable
 fun SideEdgeHandleTab(
     state: OverlayHudState,
-    onExpand: () -> Unit
+    onExpand: () -> Unit,
+    onVerticalDrag: (Float) -> Unit = {},
+    onVerticalDragEnd: () -> Unit = {}
 ) {
     val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
     val isLeft = state.handleSide == HandleSide.LEFT
     val tabShape = if (isLeft) {
         RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp)
@@ -177,20 +184,20 @@ fun SideEdgeHandleTab(
     }
 
     var isBlinkingIntro by remember(state.handleIntroKey) { mutableStateOf(true) }
-    val pulseAlpha = remember(state.handleIntroKey) { Animatable(0.45f) }
+    val pulseAlpha = remember(state.handleIntroKey) { Animatable(0.55f) }
 
     LaunchedEffect(state.handleIntroKey) {
         isBlinkingIntro = true
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         pulseAlpha.animateTo(1f, tween(300))
-        pulseAlpha.animateTo(0.40f, tween(300))
+        pulseAlpha.animateTo(0.45f, tween(300))
         pulseAlpha.animateTo(1f, tween(300))
         delay(300L)
         isBlinkingIntro = false
     }
 
     val tabWidth by animateDpAsState(
-        targetValue = if (isBlinkingIntro) 18.dp else 8.dp,
+        targetValue = if (isBlinkingIntro) 16.dp else 6.dp,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessLow
@@ -198,7 +205,7 @@ fun SideEdgeHandleTab(
         label = "handle_morph_width"
     )
     val tabHeight by animateDpAsState(
-        targetValue = if (isBlinkingIntro) 78.dp else 64.dp,
+        targetValue = if (isBlinkingIntro) 80.dp else 68.dp,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessLow
@@ -206,45 +213,78 @@ fun SideEdgeHandleTab(
         label = "handle_morph_height"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (isBlinkingIntro) CrimsonGlow.copy(alpha = pulseAlpha.value) else BloodRed.copy(alpha = 0.55f),
-        animationSpec = tween(280),
+        targetValue = if (isBlinkingIntro) {
+            CrimsonGlow.copy(alpha = pulseAlpha.value)
+        } else {
+            BloodRed.copy(alpha = 0.72f)
+        },
+        animationSpec = tween(260),
         label = "handle_border"
     )
     val fillColor by animateColorAsState(
         targetValue = if (isBlinkingIntro) {
-            BloodRed.copy(alpha = 0.42f * pulseAlpha.value)
+            BloodRed.copy(alpha = 0.45f * pulseAlpha.value)
         } else {
-            DevilSurface.copy(alpha = 0.78f)
+            DevilSurface.copy(alpha = 0.82f)
         },
-        animationSpec = tween(280),
+        animationSpec = tween(260),
         label = "handle_fill"
     )
 
-    var dragAccum by remember { mutableFloatStateOf(0f) }
+    val inwardThresholdPx = with(density) { 24.dp.toPx() }
 
-    // Flush edge touch box makes dragging & tapping the slim 8.dp glass pill effortless
+    // 28.dp x 96.dp invisible edge touch hitbox for effortless swiping, tapping, and edge sliding
     Box(
         modifier = Modifier
-            .width(20.dp)
-            .height(82.dp)
+            .width(28.dp)
+            .height(96.dp)
             .pointerInput(isLeft) {
-                detectHorizontalDragGestures(
-                    onDragStart = { dragAccum = 0f },
-                    onHorizontalDrag = { _, dragAmount ->
-                        dragAccum += dragAmount
-                        val thresholdMet = if (isLeft) dragAccum > 10f else dragAccum < -10f
-                        if (thresholdMet) {
-                            dragAccum = 0f
+                detectTapGestures(
+                    onTap = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onExpand()
+                    }
+                )
+            }
+            .pointerInput(isLeft) {
+                var accumX = 0f
+                var accumY = 0f
+                var didExpand = false
+                var isVerticalMove = false
+                detectDragGestures(
+                    onDragStart = {
+                        accumX = 0f
+                        accumY = 0f
+                        didExpand = false
+                        isVerticalMove = false
+                    },
+                    onDragEnd = {
+                        if (isVerticalMove) onVerticalDragEnd()
+                    },
+                    onDragCancel = {
+                        if (isVerticalMove) onVerticalDragEnd()
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        if (didExpand) return@detectDragGestures
+
+                        accumX += dragAmount.x
+                        accumY += dragAmount.y
+
+                        val instantInward = (!isLeft && dragAmount.x < -12f) || (isLeft && dragAmount.x > 12f)
+                        val cumulativeInward = (!isLeft && accumX <= -inwardThresholdPx) || (isLeft && accumX >= inwardThresholdPx)
+
+                        if (instantInward || cumulativeInward) {
+                            didExpand = true
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                             onExpand()
+                        } else if (kotlin.math.abs(accumY) > kotlin.math.abs(accumX) * 1.15f && kotlin.math.abs(dragAmount.y) > 0.5f) {
+                            isVerticalMove = true
+                            onVerticalDrag(dragAmount.y)
                         }
                     }
                 )
             }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onExpand
-            )
             .testTag("overlay_handle_bar"),
         contentAlignment = if (isLeft) Alignment.CenterStart else Alignment.CenterEnd
     ) {
@@ -255,7 +295,7 @@ fun SideEdgeHandleTab(
                 .height(tabHeight)
                 .clip(tabShape)
                 .background(fillColor)
-                .border(if (isBlinkingIntro) 1.dp else 0.6.dp, borderColor, tabShape),
+                .border(if (isBlinkingIntro) 1.dp else 0.7.dp, borderColor, tabShape),
             contentAlignment = Alignment.Center
         ) {
             Column(
@@ -265,7 +305,7 @@ fun SideEdgeHandleTab(
                 if (state.isRecording || state.cooldownRemainingSec > 0) {
                     Box(
                         modifier = Modifier
-                            .size(3.5.dp)
+                            .size(3.dp)
                             .clip(CircleShape)
                             .background(CrimsonGlow)
                     )
@@ -273,7 +313,7 @@ fun SideEdgeHandleTab(
                 Box(
                     modifier = Modifier
                         .width(if (isBlinkingIntro) 3.5.dp else 2.5.dp)
-                        .height(if (isBlinkingIntro) 38.dp else 32.dp)
+                        .height(if (isBlinkingIntro) 40.dp else 36.dp)
                         .clip(CircleShape)
                         .background(
                             Brush.verticalGradient(

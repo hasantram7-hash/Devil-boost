@@ -917,8 +917,32 @@ class OverlayPanelService :
                             onExpand = {
                                 feedback.triggerPulse(hapticsEnabled)
                                 attachOrUpdateOverlay(expanded = true)
+                            },
+                            onVerticalDrag = { deltaY ->
+                                val screenHeightPx = resources.displayMetrics.heightPixels.coerceAtLeast(800)
+                                val nextBias = (hudState.handleVerticalBias + (deltaY / screenHeightPx))
+                                    .coerceIn(0.05f, 0.85f)
+                                hudState = hudState.copy(handleVerticalBias = nextBias)
+                                if (overlayView != null && !hudState.isExpanded) {
+                                    runCatching {
+                                        windowManager.updateViewLayout(overlayView, buildWindowParams(expanded = false))
+                                    }
+                                }
+                            },
+                            onVerticalDragEnd = {
+                                val biasToSave = hudState.handleVerticalBias
+                                serviceScope.launch { repository.setHandleVerticalBias(biasToSave) }
                             }
                         )
+                    }
+                }
+                addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        v.systemGestureExclusionRects = if (!hudState.isExpanded && v.width > 0 && v.height > 0) {
+                            listOf(Rect(0, 0, v.width, v.height))
+                        } else {
+                            emptyList()
+                        }
                     }
                 }
             }
@@ -926,7 +950,18 @@ class OverlayPanelService :
             windowManager.addView(composeView, buildWindowParams(expanded))
             isHandleAttached = true
         } else {
-            windowManager.updateViewLayout(overlayView, buildWindowParams(expanded))
+            overlayView?.let { v ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    v.systemGestureExclusionRects = if (!expanded && v.width > 0 && v.height > 0) {
+                        listOf(Rect(0, 0, v.width, v.height))
+                    } else {
+                        emptyList()
+                    }
+                }
+                runCatching {
+                    windowManager.updateViewLayout(v, buildWindowParams(expanded))
+                }
+            }
         }
     }
 
@@ -1016,6 +1051,7 @@ class OverlayPanelService :
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 type,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             ).apply {

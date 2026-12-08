@@ -146,7 +146,7 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 104.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Top Header: DEVIL / BOOST on left, compact Permission Status pill on right
+            // Top Header: DEVIL / BOOST on left, compact Guide + Access/Permissions pills on right
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -154,40 +154,50 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f, fill = false),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        DevilCyberVisorEmblem(size = 26.dp)
+                        DevilCyberVisorEmblem(size = 24.dp)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = "DEVIL",
-                                style = MaterialTheme.typography.headlineLarge.copy(
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = 19.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 0.8.sp
+                                    letterSpacing = 0.6.sp
                                 ),
-                                color = TextPrimary
+                                color = TextPrimary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                             Text(
                                 text = " / ",
-                                style = MaterialTheme.typography.headlineLarge.copy(
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = 19.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 ),
-                                color = BloodRed
+                                color = BloodRed,
+                                maxLines = 1,
+                                softWrap = false
                             )
                             Text(
                                 text = "BOOST",
-                                style = MaterialTheme.typography.headlineLarge.copy(
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = 19.sp,
                                     fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 0.8.sp
+                                    letterSpacing = 0.6.sp
                                 ),
-                                color = TextPrimary
+                                color = TextPrimary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
 
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Row(
                             modifier = Modifier
@@ -195,7 +205,7 @@ fun HomeScreen(
                                 .background(DevilSurface.copy(alpha = 0.78f))
                                 .border(0.6.dp, SpecularHairline, CircleShape)
                                 .devilSpringPress(onClick = onOpenGuide)
-                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                                .padding(horizontal = 9.dp, vertical = 6.dp)
                                 .testTag("home_guide_pill"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -204,12 +214,14 @@ fun HomeScreen(
                                 imageVector = Icons.AutoMirrored.Filled.HelpOutline,
                                 contentDescription = "How to Use Guide",
                                 tint = TextPrimary,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(13.dp)
                             )
                             Text(
                                 text = "Guide",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = TextPrimary
+                                color = TextPrimary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
 
@@ -219,10 +231,10 @@ fun HomeScreen(
                                 .background(DevilSurface.copy(alpha = 0.78f))
                                 .border(0.6.dp, SpecularHairline, CircleShape)
                                 .devilSpringPress(onClick = onOpenPermissions)
-                                .padding(horizontal = 11.dp, vertical = 7.dp)
+                                .padding(horizontal = 9.dp, vertical = 6.dp)
                                 .testTag("permission_status_pill"),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -233,7 +245,9 @@ fun HomeScreen(
                             Text(
                                 text = if (corePermissionsReady) "Access" else "Permissions",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = TextPrimary
+                                color = TextPrimary,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
