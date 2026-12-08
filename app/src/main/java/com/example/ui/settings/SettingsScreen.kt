@@ -44,6 +44,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.model.HandleSide
+import com.example.ui.components.AdBannerCard
 import com.example.ui.theme.BloodRed
 import com.example.ui.theme.DevilGlassCard
 import com.example.ui.theme.DevilIosSegmentedControl
@@ -283,6 +284,10 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+
+            item {
+                AdBannerCard(modifier = Modifier.padding(top = 4.dp))
             }
         }
     }

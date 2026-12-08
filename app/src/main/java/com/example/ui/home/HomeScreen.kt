@@ -90,6 +90,7 @@ import com.example.core.model.CrosshairStyle
 import com.example.core.model.DeviceStats
 import com.example.core.model.GameApp
 import com.example.core.model.PerformanceMode
+import com.example.ui.components.AdBannerCard
 import com.example.ui.components.DevilCyberVisorEmblem
 import com.example.ui.theme.BloodRed
 import com.example.ui.theme.CrimsonGlow
@@ -446,6 +447,11 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+
+            // Non-intrusive bottom banner (well clear of games, Boost, and bottom nav pill)
+            item {
+                AdBannerCard(modifier = Modifier.padding(top = 6.dp))
             }
         }
     }

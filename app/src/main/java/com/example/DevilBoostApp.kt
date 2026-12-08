@@ -3,17 +3,28 @@ package com.example
 import android.app.Application
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import com.google.android.gms.ads.MobileAds
 import dagger.hilt.android.HiltAndroidApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
- * Application entry point configuring Hilt DI and DevilBoost notification channels.
+ * Application entry point configuring Hilt DI, notification channels,
+ * and background initialization of Google Mobile Ads.
  */
 @HiltAndroidApp
 class DevilBoostApp : Application() {
 
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
         createNotificationChannels()
+        appScope.launch {
+            runCatching { MobileAds.initialize(this@DevilBoostApp) }
+        }
     }
 
     private fun createNotificationChannels() {

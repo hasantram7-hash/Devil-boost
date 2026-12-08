@@ -46,6 +46,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.DevilBoost">
 
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-1352153538954102~4092647342" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
