@@ -24,11 +24,7 @@ class MediaRecordingsRepository(private val context: Context) {
 
     private fun queryVideos(): List<ClipMediaItem> {
         val items = mutableListOf<ClipMediaItem>()
-        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
-        } else {
-            MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-        }
+        val collection = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
         val projection = arrayOf(
             MediaStore.Video.Media._ID,
             MediaStore.Video.Media.DISPLAY_NAME,
@@ -37,8 +33,9 @@ class MediaRecordingsRepository(private val context: Context) {
             MediaStore.Video.Media.DATE_ADDED
         )
         val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            "${MediaStore.Video.Media.RELATIVE_PATH} LIKE ?"
+            "${MediaStore.Video.Media.RELATIVE_PATH} LIKE ? AND ${MediaStore.Video.Media.IS_PENDING} = 0"
         } else {
+            @Suppress("DEPRECATION")
             "${MediaStore.Video.Media.DATA} LIKE ?"
         }
         runCatching {

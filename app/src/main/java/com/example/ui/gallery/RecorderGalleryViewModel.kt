@@ -49,6 +49,16 @@ class RecorderGalleryViewModel @Inject constructor(
 
     init {
         refresh()
+        viewModelScope.launch {
+            var lastUriString: String? = null
+            com.example.service.ScreenRecordService.recordingState.collect { rec ->
+                val uriStr = rec.lastSavedUri?.toString()
+                if (!rec.isRecording && uriStr != null && uriStr != lastUriString) {
+                    lastUriString = uriStr
+                    refresh()
+                }
+            }
+        }
     }
 
     fun refresh() {

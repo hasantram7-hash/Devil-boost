@@ -64,6 +64,19 @@
             android:launchMode="singleInstance"
             android:theme="@style/Theme.DevilBoost.Transparent" />
 
+        <activity
+            android:name=".service.ScreenCaptureActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleInstance"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <service
+            android:name=".service.ScreenRecordService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection|microphone" />
+
         <service
             android:name=".service.OverlayPanelService"
             android:enabled="true"

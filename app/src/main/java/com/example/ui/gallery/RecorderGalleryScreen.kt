@@ -1,6 +1,10 @@
 package com.example.ui.gallery
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.os.Build
+import android.util.Size
 import android.widget.MediaController
 import android.widget.VideoView
 import androidx.compose.foundation.Image
@@ -18,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -36,6 +41,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,9 +63,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.core.model.ClipMediaItem
+import com.example.ui.theme.BloodRed
 import com.example.ui.theme.DevilBlack
 import com.example.ui.theme.DevilGlassCard
 import com.example.ui.theme.DevilIosSegmentedControl
@@ -80,6 +91,17 @@ fun RecorderGalleryScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var previewItem by remember { mutableStateOf<ClipMediaItem?>(null) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refresh()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val filteredClips = remember(state.clips, state.filter) {
         when (state.filter) {
@@ -201,20 +223,7 @@ fun RecorderGalleryScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(DevilSurfaceElevated),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (item.isVideo) Icons.Default.PlayArrow else Icons.Default.Photo,
-                                contentDescription = if (item.isVideo) "Play video" else "View screenshot",
-                                tint = TextPrimary,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                        ClipThumbnailBox(item = item)
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -241,6 +250,13 @@ fun RecorderGalleryScreen(
                             )
                         }
 
+                        IconButton(onClick = { previewItem = item }) {
+                            Icon(
+                                imageVector = if (item.isVideo) Icons.Default.PlayArrow else Icons.Default.Photo,
+                                contentDescription = if (item.isVideo) "Play clip" else "Open screenshot",
+                                tint = BloodRed
+                            )
+                        }
                         IconButton(onClick = { viewModel.shareClip(item) }) {
                             Icon(Icons.Default.Share, contentDescription = "Share clip", tint = TextPrimary)
                         }
@@ -329,6 +345,77 @@ fun RecorderGalleryScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ClipThumbnailBox(item: ClipMediaItem) {
+    val context = LocalContext.current
+    var thumbBitmap by remember(item.uri) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(item.uri) {
+        thumbBitmap = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    context.contentResolver.loadThumbnail(item.uri, Size(240, 180), null)
+                } else if (item.isVideo) {
+                    val retriever = MediaMetadataRetriever()
+                    try {
+                        retriever.setDataSource(context, item.uri)
+                        retriever.getFrameAtTime(0)
+                    } finally {
+                        retriever.release()
+                    }
+                } else {
+                    context.contentResolver.openInputStream(item.uri)?.use { stream ->
+                        BitmapFactory.decodeStream(stream)
+                    }
+                }
+            }.getOrNull()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .width(68.dp)
+            .height(50.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(DevilSurfaceElevated)
+            .border(0.6.dp, SpecularHairline, RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        val bmp = thumbBitmap
+        if (bmp != null) {
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = item.displayName,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            if (item.isVideo) {
+                Box(
+                    modifier = Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.62f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        tint = TextPrimary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        } else {
+            Icon(
+                imageVector = if (item.isVideo) Icons.Default.PlayArrow else Icons.Default.Photo,
+                contentDescription = if (item.isVideo) "Play video" else "View screenshot",
+                tint = TextPrimary,
+                modifier = Modifier.size(22.dp)
+            )
         }
     }
 }

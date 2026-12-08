@@ -121,6 +121,7 @@ class OverlayPanelService :
     private var activeGameName: String = "Game Session"
     private var sessionStartMs: Long = 0L
     private var lastLaunchCommandMs: Long = 0L
+    private var lastCapturePromptMs: Long = 0L
     private var lastPingCheckMs: Long = 0L
     private var latestPingMs: Int? = null
     private var pingInFlight = false
@@ -201,6 +202,15 @@ class OverlayPanelService :
                 syncCrosshairWindow()
                 syncEdgeGuardWindows()
                 syncCooldownPillWindow()
+            }
+        }
+
+        serviceScope.launch {
+            ScreenRecordService.recordingState.collect { recState ->
+                hudState = hudState.copy(
+                    isRecording = recState.isRecording,
+                    statusBanner = recState.statusMessage ?: hudState.statusBanner
+                )
             }
         }
 
@@ -351,16 +361,22 @@ class OverlayPanelService :
                 val now = System.currentTimeMillis()
                 val fgGame = fgPkg?.let { gameMap[it] }
                 val inLaunchGrace = (now - lastLaunchCommandMs) in 0L..3500L
+                val isActivelyRecording = ScreenRecordService.recordingState.value.isRecording || captureEngine.isRecording
+                val inCaptureGrace = (now - lastCapturePromptMs) in 0L..12_000L || isActivelyRecording
 
                 if (fgGame != null && fgGame.packageName != activeGamePackage) {
                     onGameEnteredForeground(fgGame.packageName, fgGame.appName)
                 } else if (fgPkg != null && fgGame == null && !isPreviewForced && activeGamePackage != null && !inLaunchGrace) {
-                    val showSummary = fgPkg != packageName
-                    finishActiveSession(showSummary = showSummary)
+                    val skipFinishForCapture = fgPkg == packageName && inCaptureGrace
+                    if (!skipFinishForCapture && !isActivelyRecording) {
+                        val showSummary = fgPkg != packageName
+                        finishActiveSession(showSummary = showSummary)
+                    }
                 }
 
                 val activeGameEntry = activeGamePackage?.let { gameMap[it] }
                 val shouldShow = isPreviewForced ||
+                    isActivelyRecording ||
                     (fgGame != null && fgGame.panelEnabled) ||
                     (activeGamePackage != null && (activeGameEntry?.panelEnabled ?: true))
 
@@ -437,7 +453,8 @@ class OverlayPanelService :
     private fun collapseAndDetachForIdle() {
         fpsJob?.cancel()
         fpsJob = null
-        if (isHandleAttached && !captureEngine.isRecording) {
+        val activeRec = captureEngine.isRecording || ScreenRecordService.recordingState.value.isRecording
+        if (isHandleAttached && !activeRec) {
             detachOverlay()
         }
         detachCrosshairWindow()
@@ -753,6 +770,7 @@ class OverlayPanelService :
                             },
                             onScreenshot = {
                                 feedback.triggerPulse(hapticsEnabled)
+                                lastCapturePromptMs = System.currentTimeMillis()
                                 attachOrUpdateOverlay(expanded = false)
                                 MediaProjectionActivity.launch(
                                     this@OverlayPanelService,
@@ -761,20 +779,22 @@ class OverlayPanelService :
                             },
                             onToggleRecord = {
                                 feedback.triggerPulse(hapticsEnabled, strong = true)
-                                if (captureEngine.isRecording) {
+                                if (ScreenRecordService.recordingState.value.isRecording) {
+                                    ScreenRecordService.stop(this@OverlayPanelService)
+                                } else if (captureEngine.isRecording) {
                                     serviceScope.launch {
                                         captureEngine.stopRecording()
                                         startAsSpecialUseForeground("Active handle: $activeGameName")
                                         hudState = hudState.copy(
                                             isRecording = false,
-                                            statusBanner = "Saved to Movies/DevilBoost"
+                                            statusBanner = "Saved to Gallery (Movies/DevilBoost)"
                                         )
                                     }
                                 } else {
+                                    lastCapturePromptMs = System.currentTimeMillis()
                                     attachOrUpdateOverlay(expanded = false)
-                                    MediaProjectionActivity.launch(
+                                    ScreenCaptureActivity.launch(
                                         this@OverlayPanelService,
-                                        MediaProjectionActivity.ACTION_RECORD,
                                         withMic = hudState.micEnabled
                                     )
                                 }
