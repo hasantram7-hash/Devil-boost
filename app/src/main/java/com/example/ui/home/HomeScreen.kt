@@ -40,9 +40,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Thermostat
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -251,9 +256,9 @@ fun HomeScreen(
                 }
             }
 
-            // Clean Frosted Glass Boost Card: RAM Used/Available + Battery Temp + Circular Boost Ring
+            // 3-Column Hero Telemetry & Boost Layout
             item {
-                CleanBoostCard(
+                HeroTelemetryAndBoostSection(
                     isBoosting = state.isBoosting,
                     stats = state.stats,
                     lastResult = state.lastBoostResult,
@@ -638,7 +643,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun CleanBoostCard(
+private fun HeroTelemetryAndBoostSection(
     isBoosting: Boolean,
     stats: DeviceStats,
     lastResult: BoostResult?,
@@ -649,15 +654,15 @@ private fun CleanBoostCard(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(if (isBoosting) 700 else 5200, easing = LinearEasing)
+            animation = tween(if (isBoosting) 650 else 5000, easing = LinearEasing)
         ),
         label = "ring_rot"
     )
     val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 0.90f,
+        initialValue = 0.50f,
+        targetValue = 0.96f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1600, easing = FastOutSlowInEasing),
+            animation = tween(1500, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "ring_pulse"
@@ -665,87 +670,69 @@ private fun CleanBoostCard(
 
     val usedGb = stats.usedRamMb / 1024f
     val totalGb = stats.totalRamMb / 1024f
-    val availGb = stats.availableRamMb / 1024f
+    val thermalWarn = stats.batteryTempCelsius >= 42f
 
-    DevilGlassCard(
+    Row(
         modifier = Modifier.fillMaxWidth(),
-        cornerRadius = 22.dp
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 18.dp, vertical = 18.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        // Left Column: RAM & Storage Dark Glass Cards
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Left telemetry column: Background Memory Cleaner + Live Telemetry Monitor
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = "BACKGROUND MEMORY CLEANER",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
-                )
-                Column {
-                    Text(
-                        text = "Live Memory",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary
-                    )
-                    Text(
-                        text = String.format(Locale.US, "%.1f / %.1f GB", usedGb, totalGb),
-                        style = MaterialTheme.typography.headlineMedium.tnum(),
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = String.format(Locale.US, "%.1f GB available", availGb),
-                        style = MaterialTheme.typography.bodySmall.tnum(),
-                        color = TextSecondary
-                    )
-                }
+            HeroStatGlassCard(
+                icon = Icons.Default.Memory,
+                title = "RAM",
+                value = String.format(Locale.US, "%.1f GB", usedGb),
+                subValue = String.format(Locale.US, "/ %.0f GB", totalGb),
+                accentTint = BloodRed,
+                modifier = Modifier.fillMaxWidth()
+            )
+            HeroStatGlassCard(
+                icon = Icons.Default.Storage,
+                title = "Storage",
+                value = "${stats.usedStoragePercent}%",
+                subValue = String.format(Locale.US, "%.0f GB free", stats.freeStorageGb),
+                accentTint = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
 
-                Column {
-                    Text(
-                        text = "Battery Temp",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary
-                    )
-                    Text(
-                        text = String.format(Locale.US, "%.1f °C", stats.batteryTempCelsius),
-                        style = MaterialTheme.typography.titleLarge.tnum(),
-                        color = if (stats.batteryTempCelsius >= 42f) StatusWarning else TextPrimary
-                    )
-                }
-
-                if (lastResult != null && !isBoosting) {
-                    val freedText = if (lastResult.freedRamMb >= 1024L) {
-                        String.format(Locale.US, "%.2f GB freed", lastResult.freedRamMb / 1024f)
-                    } else {
-                        "${lastResult.freedRamMb} MB freed"
-                    }
-                    Text(
-                        text = freedText,
-                        style = MaterialTheme.typography.labelMedium.tnum(),
-                        color = StatusOptimal
-                    )
-                }
-            }
-
-            // Right refined circular BOOST button with Blood Red accent ring
+        // Center Column: Double Crimson Ring + Dark Glass Halo BOOST Button + Freed Memory Readout
+        Column(
+            modifier = Modifier.weight(1.22f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Box(
                 modifier = Modifier
-                    .size(126.dp)
+                    .size(134.dp)
                     .devilSpringPress(enabled = !isBoosting, strongHaptic = true, onClick = onBoost)
                     .testTag("hero_boost_button"),
                 contentAlignment = Alignment.Center
             ) {
+                // Dark glass halo & glowing double crimson ring (#E5101D)
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val radius = (size.minDimension / 2f) - 4.dp.toPx()
+                    val outerRadius = (size.minDimension / 2f) - 3.dp.toPx()
+                    val innerRadius = outerRadius - 9.dp.toPx()
+
                     drawCircle(
-                        color = Color.White.copy(alpha = 0.08f),
-                        radius = radius,
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                BloodRed.copy(alpha = 0.28f * pulseAlpha),
+                                BloodRed.copy(alpha = 0.08f * pulseAlpha),
+                                Color.Transparent
+                            )
+                        ),
+                        radius = size.minDimension / 2f
+                    )
+
+                    // Outer crimson ring
+                    drawCircle(
+                        color = BloodRed.copy(alpha = 0.30f),
+                        radius = outerRadius,
                         style = Stroke(width = 2.dp.toPx())
                     )
                     drawArc(
@@ -757,40 +744,177 @@ private fun CleanBoostCard(
                             )
                         ),
                         startAngle = ringRotation,
-                        sweepAngle = 220f,
+                        sweepAngle = 250f,
                         useCenter = false,
-                        topLeft = androidx.compose.ui.geometry.Offset(center.x - radius, center.y - radius),
-                        size = androidx.compose.ui.geometry.Size(radius * 2, radius * 2),
-                        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                        topLeft = androidx.compose.ui.geometry.Offset(
+                            center.x - outerRadius,
+                            center.y - outerRadius
+                        ),
+                        size = androidx.compose.ui.geometry.Size(outerRadius * 2, outerRadius * 2),
+                        style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
+                    )
+
+                    // Inner counter-rotating crimson ring
+                    drawCircle(
+                        color = BloodRed.copy(alpha = 0.24f),
+                        radius = innerRadius,
+                        style = Stroke(width = 1.6.dp.toPx())
+                    )
+                    drawArc(
+                        brush = Brush.sweepGradient(
+                            listOf(
+                                CrimsonGlow.copy(alpha = 0.9f),
+                                BloodRed.copy(alpha = 0.75f * pulseAlpha),
+                                Color.Transparent
+                            )
+                        ),
+                        startAngle = -ringRotation * 1.25f,
+                        sweepAngle = 210f,
+                        useCenter = false,
+                        topLeft = androidx.compose.ui.geometry.Offset(
+                            center.x - innerRadius,
+                            center.y - innerRadius
+                        ),
+                        size = androidx.compose.ui.geometry.Size(innerRadius * 2, innerRadius * 2),
+                        style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
                     )
                 }
 
+                // Dark glass halo inner button
                 Box(
                     modifier = Modifier
                         .size(102.dp)
                         .clip(CircleShape)
-                        .background(DevilSurfaceElevated)
-                        .border(0.6.dp, SpecularHairline, CircleShape),
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFF241015),
+                                    DevilSurfaceElevated.copy(alpha = 0.94f)
+                                )
+                            )
+                        )
+                        .border(0.8.dp, BloodRed.copy(alpha = 0.55f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Bolt,
                             contentDescription = "Boost",
                             tint = BloodRed,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(24.dp)
                         )
                         Text(
                             text = if (isBoosting) "CLEANING" else "BOOST",
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.sp
                             ),
                             color = TextPrimary
                         )
                     }
                 }
             }
+
+            val freedLabel = when {
+                isBoosting -> "Freeing background RAM..."
+                lastResult != null -> if (lastResult.freedRamMb >= 1024L) {
+                    String.format(Locale.US, "%.1f GB RAM Freed", lastResult.freedRamMb / 1024f)
+                } else {
+                    "${lastResult.freedRamMb} MB RAM Freed"
+                }
+                else -> String.format(Locale.US, "%.1f GB Available", stats.availableRamMb / 1024f)
+            }
+            Text(
+                text = freedLabel,
+                style = MaterialTheme.typography.labelSmall.tnum(),
+                color = if (lastResult != null && !isBoosting) StatusOptimal else TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("boost_freed_label")
+            )
+        }
+
+        // Right Column: Temp & Battery Dark Glass Cards
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            HeroStatGlassCard(
+                icon = Icons.Default.Thermostat,
+                title = "Temp",
+                value = String.format(Locale.US, "%.1f°C", stats.batteryTempCelsius),
+                subValue = if (thermalWarn) "Warm" else "Optimal",
+                accentTint = if (thermalWarn) StatusWarning else BloodRed,
+                valueColor = if (thermalWarn) StatusWarning else TextPrimary,
+                modifier = Modifier.fillMaxWidth()
+            )
+            HeroStatGlassCard(
+                icon = if (stats.isCharging) Icons.Default.BatteryChargingFull else Icons.Default.BatteryFull,
+                title = "Battery",
+                value = "${stats.batteryLevelPercent}%",
+                subValue = if (stats.isCharging) "Charging" else "Discharging",
+                accentTint = if (stats.isCharging) StatusOptimal else Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun HeroStatGlassCard(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    value: String,
+    subValue: String,
+    accentTint: Color,
+    valueColor: Color = TextPrimary,
+    modifier: Modifier = Modifier
+) {
+    DevilGlassCard(
+        modifier = modifier,
+        cornerRadius = 18.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = title,
+                    tint = accentTint,
+                    modifier = Modifier.size(15.dp)
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold).tnum(),
+                color = valueColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subValue,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp).tnum(),
+                color = TextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -803,20 +927,27 @@ private fun IosGameIconTile(
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val active = game.panelEnabled
+    val cardShape = RoundedCornerShape(18.dp)
     DevilGlassCard(
         modifier = modifier
-            .clip(RoundedCornerShape(22.dp))
+            .clip(cardShape)
+            .border(
+                width = if (active) 0.9.dp else 0.6.dp,
+                color = if (active) BloodRed.copy(alpha = 0.45f) else SpecularHairline,
+                shape = cardShape
+            )
             .combinedClickable(
                 onClick = onLaunch,
                 onLongClick = onLongPress
             )
             .testTag("game_tile_${game.packageName}"),
-        cornerRadius = 22.dp
+        cornerRadius = 18.dp
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 14.dp),
+                .padding(horizontal = 8.dp, vertical = 13.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {

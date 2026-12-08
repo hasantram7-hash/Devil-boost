@@ -15,7 +15,7 @@
     <!-- Home -->
     <string name="hero_boost_ready">BOOST</string>
     <string name="hero_boost_running">CLEANING</string>
-    <string name="home_launcher_title">Game Launcher</string>
+    <string name="home_launcher_title">Selected Games</string>
     <string name="home_add_game">Add Game</string>
 
     <!-- Screens -->

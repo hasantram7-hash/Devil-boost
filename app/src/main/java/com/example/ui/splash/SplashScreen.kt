@@ -10,9 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -34,7 +32,6 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -44,12 +41,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.system.SoundAndHapticFeedback
-import com.example.ui.components.DevilCyberVisorEmblem
 import com.example.ui.theme.BloodRed
 import com.example.ui.theme.CrimsonGlow
-import com.example.ui.theme.DevilBlack
-import com.example.ui.theme.DevilSurface
-import com.example.ui.theme.SpecularHairline
+import com.example.ui.theme.DevilObsidian
 import com.example.ui.theme.TextPrimary
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -60,16 +54,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * RedMagic-inspired Mecha Shutter Intro (60/120fps Compose Canvas + spring animations):
- * - Two dark carbon-titanium mechanical shutter panels with glowing crimson laser edges
- *   slide apart from the center with a crisp haptic pulse.
- * - Behind them, the Devil Cyber-Visor emblem ignites with glowing crimson eyes above
- *   frosted-glass "DEVIL / BOOST" typography.
- * - 1.6s on first launch, 0.8s fast reveal afterwards; tap anywhere to skip immediately.
+ * Mandatory initial SplashScreen:
+ * - Pitch-black (#0B0B0F) canvas with centered radial blood-red (#E5101D) backlight glow.
+ * - Sleek 3D-beveled dark frosted glass capsule pill with specular white-to-crimson border
+ *   displaying bold crimson "DEVIL", glowing diagonal crimson slash "/", and crisp white "BOOST".
+ * - Spring scale-in + haptic tick, 1.5s hold (tap anywhere to skip), smooth transition to HomeScreen.
  */
 @Composable
 fun SplashScreen(
-    isFirstLaunch: Boolean,
     soundEnabled: Boolean,
     hapticsEnabled: Boolean,
     feedback: SoundAndHapticFeedback,
@@ -79,10 +71,8 @@ fun SplashScreen(
     val composeHaptics = LocalHapticFeedback.current
 
     val hazeState = remember { HazeState() }
-    val seamGlow = remember { Animatable(0f) }
-    val shutterOpen = remember { Animatable(0f) } // 0f closed -> 1f slid apart
-    val emblemScale = remember { Animatable(0.86f) }
-    val eyeIgnite = remember { Animatable(0f) }
+    val pillScale = remember { Animatable(0.72f) }
+    val glowProgress = remember { Animatable(0f) }
     val slashProgress = remember { Animatable(0f) }
     val exitAlpha = remember { Animatable(1f) }
 
@@ -93,32 +83,20 @@ fun SplashScreen(
         }
     }
 
-    LaunchedEffect(isFirstLaunch) {
-        val totalMs = if (isFirstLaunch) 1600L else 800L
-        val seamDelay = if (isFirstLaunch) 200L else 80L
-
-        launch { seamGlow.animateTo(1f, tween(if (isFirstLaunch) 200 else 90)) }
-
-        delay(seamDelay)
+    LaunchedEffect(Unit) {
         if (hapticsEnabled) {
             composeHaptics.performHapticFeedback(HapticFeedbackType.LongPress)
             feedback.triggerPulse(enabled = true, strong = true)
         }
-        if (soundEnabled && isFirstLaunch) {
+        if (soundEnabled) {
             launch { feedback.playSplashBoom(true) }
         }
 
         launch {
-            shutterOpen.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioNoBouncy,
-                    stiffness = if (isFirstLaunch) Spring.StiffnessLow else Spring.StiffnessMedium
-                )
-            )
+            glowProgress.animateTo(1f, tween(420))
         }
         launch {
-            emblemScale.animateTo(
+            pillScale.animateTo(
                 targetValue = 1f,
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioMediumBouncy,
@@ -127,24 +105,19 @@ fun SplashScreen(
             )
         }
         launch {
-            delay(if (isFirstLaunch) 160L else 60L)
-            eyeIgnite.animateTo(1f, tween(if (isFirstLaunch) 320 else 180))
-        }
-        launch {
-            delay(if (isFirstLaunch) 260L else 100L)
-            slashProgress.animateTo(1f, tween(if (isFirstLaunch) 260 else 140))
+            delay(140L)
+            slashProgress.animateTo(1f, tween(280))
         }
 
-        val remaining = (totalMs - seamDelay - 160L).coerceAtLeast(320L)
-        delay(remaining)
-        exitAlpha.animateTo(0f, tween(160))
+        delay(1500L)
+        exitAlpha.animateTo(0f, tween(200))
         finishNow()
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(DevilBlack)
+            .background(DevilObsidian)
             .alpha(exitAlpha.value)
             .pointerInput(Unit) {
                 detectTapGestures(onTap = { finishNow() })
@@ -152,191 +125,123 @@ fun SplashScreen(
             .testTag("splash_root"),
         contentAlignment = Alignment.Center
     ) {
-        // Subtle radial halo captured by Haze
+        // Centered radial blood-red (#E5101D) backlight glow
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
                 .haze(state = hazeState)
         ) {
+            val haloAlpha = glowProgress.value
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        BloodRed.copy(alpha = 0.24f * eyeIgnite.value),
-                        Color.White.copy(alpha = 0.05f * shutterOpen.value),
+                        BloodRed.copy(alpha = 0.56f * haloAlpha),
+                        BloodRed.copy(alpha = 0.22f * haloAlpha),
                         Color.Transparent
                     ),
                     center = center,
-                    radius = size.minDimension * 0.42f
+                    radius = size.minDimension * 0.44f
                 ),
-                radius = size.minDimension * 0.42f,
+                radius = size.minDimension * 0.44f,
                 center = center
             )
         }
 
-        // Center Reveal: Cyber-Visor Emblem + DEVIL / BOOST Frosted Capsule
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.scale(emblemScale.value)
+        // Sleek 3D-beveled dark frosted glass capsule pill with specular white-to-crimson border
+        Box(
+            modifier = Modifier
+                .scale(pillScale.value)
+                .clip(CircleShape)
+                .hazeChild(
+                    state = hazeState,
+                    style = HazeStyle(
+                        backgroundColor = Color(0xFF141418).copy(alpha = 0.78f),
+                        tint = HazeTint(Color(0xFF1A1A20).copy(alpha = 0.65f)),
+                        blurRadius = 26.dp,
+                        noiseFactor = 0.02f
+                    )
+                )
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.12f),
+                            Color(0xFF15151A).copy(alpha = 0.84f),
+                            Color(0xFF0B0B0F).copy(alpha = 0.92f)
+                        )
+                    )
+                )
+                .border(
+                    width = 1.1.dp,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.46f),
+                            Color.White.copy(alpha = 0.12f),
+                            BloodRed.copy(alpha = 0.78f)
+                        )
+                    ),
+                    shape = CircleShape
+                )
+                .padding(horizontal = 30.dp, vertical = 15.dp)
+                .testTag("splash_capsule_pill"),
+            contentAlignment = Alignment.Center
         ) {
-            DevilCyberVisorEmblem(
-                size = 126.dp,
-                eyeGlowAlpha = eyeIgnite.value
-            )
-
-            Spacer(modifier = Modifier.height(18.dp))
-
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .hazeChild(
-                        state = hazeState,
-                        style = HazeStyle(
-                            backgroundColor = DevilSurface.copy(alpha = 0.72f),
-                            tint = HazeTint(DevilSurface.copy(alpha = 0.56f)),
-                            blurRadius = 24.dp,
-                            noiseFactor = 0.02f
-                        )
-                    )
-                    .border(width = 0.6.dp, color = SpecularHairline, shape = CircleShape)
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-                contentAlignment = Alignment.Center
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                Text(
+                    text = "DEVIL",
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 2.2.sp
+                    ),
+                    color = BloodRed
+                )
+
+                Canvas(
+                    modifier = Modifier
+                        .width(15.dp)
+                        .height(26.dp)
                 ) {
-                    Text(
-                        text = "DEVIL",
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 2.sp
-                        ),
-                        color = BloodRed
+                    val p = slashProgress.value
+                    val start = Offset(size.width * 0.14f, size.height * 0.90f)
+                    val end = Offset(
+                        start.x + (size.width * 0.86f - start.x) * p,
+                        start.y + (size.height * 0.10f - start.y) * p
                     )
-
-                    Canvas(
-                        modifier = Modifier
-                            .width(14.dp)
-                            .height(24.dp)
-                    ) {
-                        val p = slashProgress.value
-                        val start = Offset(size.width * 0.14f, size.height * 0.90f)
-                        val end = Offset(
-                            start.x + (size.width * 0.84f - start.x) * p,
-                            start.y + (size.height * 0.10f - start.y) * p
+                    if (p > 0.02f) {
+                        drawLine(
+                            color = CrimsonGlow.copy(alpha = 0.55f),
+                            start = start,
+                            end = end,
+                            strokeWidth = 6.dp.toPx(),
+                            cap = StrokeCap.Round
                         )
-                        if (p > 0.02f) {
-                            drawLine(
-                                color = CrimsonGlow.copy(alpha = 0.45f),
+                        drawLine(
+                            brush = Brush.linearGradient(
+                                colors = listOf(CrimsonGlow, BloodRed),
                                 start = start,
-                                end = end,
-                                strokeWidth = 5.5.dp.toPx(),
-                                cap = StrokeCap.Round
-                            )
-                            drawLine(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(CrimsonGlow, BloodRed),
-                                    start = start,
-                                    end = end
-                                ),
-                                start = start,
-                                end = end,
-                                strokeWidth = 2.2.dp.toPx(),
-                                cap = StrokeCap.Round
-                            )
-                        }
+                                end = end
+                            ),
+                            start = start,
+                            end = end,
+                            strokeWidth = 2.4.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
                     }
-
-                    Text(
-                        text = "BOOST",
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontSize = 21.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 2.sp
-                        ),
-                        color = TextPrimary
-                    )
                 }
-            }
-        }
 
-        // Foreground Mecha Shutter Doors sliding apart from center with crimson laser seam
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val open = shutterOpen.value
-            if (open >= 0.995f) return@Canvas
-
-            val w = size.width
-            val h = size.height
-            val halfW = w / 2f
-            val slant = w * 0.09f
-            val slideDist = (halfW + slant + 18.dp.toPx()) * open
-
-            // Left carbon-titanium shutter panel
-            val leftPanel = Path().apply {
-                moveTo(-slideDist, 0f)
-                lineTo(halfW + slant - slideDist, 0f)
-                lineTo(halfW - slant - slideDist, h)
-                lineTo(-slideDist, h)
-                close()
-            }
-            drawPath(
-                path = leftPanel,
-                brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFF0C0D11), Color(0xFF181A22)),
-                    start = Offset(0f, 0f),
-                    end = Offset(halfW, h)
+                Text(
+                    text = "BOOST",
+                    style = MaterialTheme.typography.headlineLarge.copy(
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 2.2.sp
+                    ),
+                    color = TextPrimary
                 )
-            )
-
-            // Right carbon-titanium shutter panel
-            val rightPanel = Path().apply {
-                moveTo(halfW + slant + slideDist, 0f)
-                lineTo(w + slideDist, 0f)
-                lineTo(w + slideDist, h)
-                lineTo(halfW - slant + slideDist, h)
-                close()
             }
-            drawPath(
-                path = rightPanel,
-                brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFF181A22), Color(0xFF0C0D11)),
-                    start = Offset(halfW, 0f),
-                    end = Offset(w, h)
-                )
-            )
-
-            // Glowing crimson laser edges along both shutter inner bevels
-            val laserAlpha = seamGlow.value * (1f - open * 0.4f).coerceIn(0f, 1f)
-            val leftEdgeTop = Offset(halfW + slant - slideDist, 0f)
-            val leftEdgeBottom = Offset(halfW - slant - slideDist, h)
-            val rightEdgeTop = Offset(halfW + slant + slideDist, 0f)
-            val rightEdgeBottom = Offset(halfW - slant + slideDist, h)
-
-            drawLine(
-                color = CrimsonGlow.copy(alpha = 0.45f * laserAlpha),
-                start = leftEdgeTop,
-                end = leftEdgeBottom,
-                strokeWidth = 8.dp.toPx()
-            )
-            drawLine(
-                color = BloodRed.copy(alpha = laserAlpha),
-                start = leftEdgeTop,
-                end = leftEdgeBottom,
-                strokeWidth = 2.dp.toPx()
-            )
-            drawLine(
-                color = CrimsonGlow.copy(alpha = 0.45f * laserAlpha),
-                start = rightEdgeTop,
-                end = rightEdgeBottom,
-                strokeWidth = 8.dp.toPx()
-            )
-            drawLine(
-                color = BloodRed.copy(alpha = laserAlpha),
-                start = rightEdgeTop,
-                end = rightEdgeBottom,
-                strokeWidth = 2.dp.toPx()
-            )
         }
     }
 }

@@ -174,6 +174,11 @@ class HomeViewModel @Inject constructor(
             val intent = Intent(context, OverlayPanelService::class.java)
             if (enable) {
                 context.startForegroundService(intent)
+                if (!perms.usageStatsGranted) {
+                    _uiState.update {
+                        it.copy(statusMessage = "Control Center armed. Grant Usage Access in Permissions to auto-detect apps.")
+                    }
+                }
             } else {
                 intent.action = OverlayPanelService.ACTION_STOP
                 context.startService(intent)

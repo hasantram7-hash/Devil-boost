@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.display.DisplayManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.GLES20
@@ -24,6 +26,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.net.InetSocketAddress
+import java.net.Socket
 import kotlin.math.roundToInt
 
 /**
@@ -97,6 +101,35 @@ class DeviceMonitor(private val context: Context) {
             refreshRateHz = refreshHz,
             estimatedFps = (estimatedFps ?: refreshHz).coerceIn(1, refreshHz)
         )
+    }
+
+    /**
+     * Measures real TCP socket handshake round-trip latency in milliseconds, or null if offline.
+     */
+    suspend fun measureSocketPingMs(): Int? = withContext(Dispatchers.IO) {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val activeNetwork = cm?.activeNetwork ?: return@withContext null
+        val caps = cm.getNetworkCapabilities(activeNetwork) ?: return@withContext null
+        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+            return@withContext null
+        }
+
+        val endpoints = listOf(
+            "1.1.1.1" to 443,
+            "8.8.8.8" to 53
+        )
+        for ((host, port) in endpoints) {
+            val measured = runCatching {
+                Socket().use { socket ->
+                    val startNs = System.nanoTime()
+                    socket.connect(InetSocketAddress(host, port), 1200)
+                    val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000L).toInt()
+                    elapsedMs.coerceAtLeast(1)
+                }
+            }.getOrNull()
+            if (measured != null) return@withContext measured
+        }
+        null
     }
 
     /**

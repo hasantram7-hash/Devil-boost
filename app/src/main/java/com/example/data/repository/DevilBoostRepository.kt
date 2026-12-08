@@ -49,6 +49,8 @@ class DevilBoostRepository @Inject constructor(
     fun snapshotDeviceStats(estimatedFps: Int? = null): DeviceStats =
         deviceMonitor.snapshotStats(estimatedFps)
 
+    suspend fun measurePingMs(): Int? = deviceMonitor.measureSocketPingMs()
+
     fun observeFrameRate(): Flow<Int> = deviceMonitor.observeFrameRate()
 
     fun checkPermissions(): PermissionStatus = gameModeController.checkPermissions()

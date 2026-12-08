@@ -1,5 +1,8 @@
 package com.example.ui.navigation
 
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,17 +51,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.R
+import com.example.core.model.OverlaySettings
 import com.example.core.model.PermissionStatus
+import com.example.data.system.SoundAndHapticFeedback
 import com.example.ui.gallery.RecorderGalleryScreen
 import com.example.ui.home.HomeScreen
+import com.example.ui.onboarding.HowToUseGuideScreen
 import com.example.ui.onboarding.PermissionsOnboardingScreen
 import com.example.ui.settings.SettingsScreen
+import com.example.ui.splash.SplashScreen
 import com.example.ui.theme.BloodRed
 import com.example.ui.theme.DevilBlack
 import com.example.ui.theme.DevilSurface
@@ -75,6 +81,7 @@ import dev.chrisbanes.haze.haze
 import dev.chrisbanes.haze.hazeChild
 import kotlinx.serialization.Serializable
 
+@Serializable object SplashRoute
 @Serializable object GamesRoute
 @Serializable object ClipsRoute
 @Serializable object SettingsRoute
@@ -90,12 +97,15 @@ private data class PillTab<T : Any>(
 )
 
 /**
- * Simplified 3-tab Apple iOS navigation shell (Games, Clips, Settings) with a floating
- * translucent frosted glass pill switcher and 1-tap Permissions sheet.
+ * Navigation shell starting on SplashRoute every time the app opens, transitioning smoothly to
+ * HomeScreen (GamesRoute) with a floating translucent iOS pill switcher across Games, Clips, and Settings.
  */
 @Composable
 fun DevilBoostNavGraph(
-    checkPermissions: () -> PermissionStatus
+    settings: OverlaySettings,
+    feedback: SoundAndHapticFeedback,
+    checkPermissions: () -> PermissionStatus,
+    onSplashFinished: () -> Unit
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -109,12 +119,14 @@ fun DevilBoostNavGraph(
         PillTab(SettingsRoute, R.string.nav_settings, Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings")
     )
 
-    val isPermissionScreen = currentDestination?.hasRoute<PermissionsRoute>() == true ||
-        currentDestination?.hasRoute<GuideRoute>() == true
+    val hideNavChrome = currentDestination == null ||
+        currentDestination.hasRoute<SplashRoute>() ||
+        currentDestination.hasRoute<PermissionsRoute>() ||
+        currentDestination.hasRoute<GuideRoute>()
 
     fun navigateTab(route: Any) {
         navController.navigate(route) {
-            popUpTo(navController.graph.findStartDestination().id) {
+            popUpTo<GamesRoute> {
                 saveState = true
             }
             launchSingleTop = true
@@ -129,7 +141,6 @@ fun DevilBoostNavGraph(
     ) {
         val useRail = maxWidth >= 600.dp
 
-        // Subtle obsidian & ambient glow layer for real Haze backdrop blur
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -157,7 +168,7 @@ fun DevilBoostNavGraph(
                         .padding(innerPadding)
                 ) {
                     Row(modifier = Modifier.fillMaxSize()) {
-                        if (useRail && !isPermissionScreen) {
+                        if (useRail && !hideNavChrome) {
                             NavigationRail(
                                 containerColor = DevilSurface.copy(alpha = glassOpacity),
                                 modifier = Modifier
@@ -199,8 +210,23 @@ fun DevilBoostNavGraph(
                         ) {
                             NavHost(
                                 navController = navController,
-                                startDestination = GamesRoute
+                                startDestination = SplashRoute,
+                                enterTransition = { fadeIn(tween(260)) },
+                                exitTransition = { fadeOut(tween(220)) }
                             ) {
+                                composable<SplashRoute> {
+                                    SplashScreen(
+                                        soundEnabled = settings.soundEnabled,
+                                        hapticsEnabled = settings.hapticsEnabled,
+                                        feedback = feedback,
+                                        onFinished = {
+                                            onSplashFinished()
+                                            navController.navigate(GamesRoute) {
+                                                popUpTo<SplashRoute> { inclusive = true }
+                                            }
+                                        }
+                                    )
+                                }
                                 composable<GamesRoute> {
                                     HomeScreen(
                                         onOpenPermissions = { navController.navigate(PermissionsRoute) },
@@ -222,7 +248,7 @@ fun DevilBoostNavGraph(
                                     )
                                 }
                                 composable<GuideRoute> {
-                                    com.example.ui.onboarding.HowToUseGuideScreen(
+                                    HowToUseGuideScreen(
                                         onOpenPermissions = { navController.navigate(PermissionsRoute) },
                                         onDone = { navController.popBackStack() }
                                     )
@@ -232,7 +258,7 @@ fun DevilBoostNavGraph(
                     }
 
                     // Minimal Floating iOS Glass Pill Switcher at Bottom (3 Tabs: Games, Clips, Settings)
-                    if (!useRail && !isPermissionScreen) {
+                    if (!useRail && !hideNavChrome) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)

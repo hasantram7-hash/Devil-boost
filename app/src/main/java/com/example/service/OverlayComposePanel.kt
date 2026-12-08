@@ -11,11 +11,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -69,7 +71,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -96,6 +104,8 @@ import com.example.ui.theme.DevilIosSegmentedControl
 import com.example.ui.theme.DevilSurface
 import com.example.ui.theme.DevilSurfaceElevated
 import com.example.ui.theme.SpecularHairline
+import com.example.ui.theme.SpecularHighlight
+import com.example.ui.theme.StatusOptimal
 import com.example.ui.theme.StatusWarning
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
@@ -119,6 +129,7 @@ data class OverlayHudState(
     val activeGamePackage: String = "",
     val sessionElapsedSeconds: Long = 0L,
     val stats: DeviceStats = DeviceStats(),
+    val pingHistory: List<Int> = emptyList(),
     val performanceMode: PerformanceMode = PerformanceMode.BALANCED,
     val focusModeEnabled: Boolean = false,
     val alertGuardEnabled: Boolean = false,
@@ -147,9 +158,10 @@ data class OverlayHudState(
 )
 
 /**
- * Smart "Blink-to-Thin" Side-Corner Edge Handle:
- * Appears slightly wider in glowing crimson-glass, pulses once with a haptic tick (~1.2s),
- * and then smoothly morphs into a slim translucent edge tab docked flush to the screen border.
+ * Smart "Blink-to-Thin" Side Edge Handle:
+ * Pulses crimson glow once (~1.2s) when appearing over a game/app, then shrinks into a slim
+ * vertical translucent glass pill (8.dp wide x 64.dp tall) with a glowing crimson inner bar
+ * (#E5101D) docked flush to the screen edge. Swipe-in or tap opens the Control Center.
  */
 @Composable
 fun SideEdgeHandleTab(
@@ -159,9 +171,9 @@ fun SideEdgeHandleTab(
     val haptics = LocalHapticFeedback.current
     val isLeft = state.handleSide == HandleSide.LEFT
     val tabShape = if (isLeft) {
-        RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)
+        RoundedCornerShape(topEnd = 10.dp, bottomEnd = 10.dp)
     } else {
-        RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp)
+        RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp)
     }
 
     var isBlinkingIntro by remember(state.handleIntroKey) { mutableStateOf(true) }
@@ -170,15 +182,15 @@ fun SideEdgeHandleTab(
     LaunchedEffect(state.handleIntroKey) {
         isBlinkingIntro = true
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        pulseAlpha.animateTo(1f, tween(320))
-        pulseAlpha.animateTo(0.45f, tween(320))
-        pulseAlpha.animateTo(0.95f, tween(280))
-        delay(280L)
+        pulseAlpha.animateTo(1f, tween(300))
+        pulseAlpha.animateTo(0.40f, tween(300))
+        pulseAlpha.animateTo(1f, tween(300))
+        delay(300L)
         isBlinkingIntro = false
     }
 
     val tabWidth by animateDpAsState(
-        targetValue = if (isBlinkingIntro) 26.dp else 12.dp,
+        targetValue = if (isBlinkingIntro) 18.dp else 8.dp,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessLow
@@ -186,7 +198,7 @@ fun SideEdgeHandleTab(
         label = "handle_morph_width"
     )
     val tabHeight by animateDpAsState(
-        targetValue = if (isBlinkingIntro) 82.dp else 64.dp,
+        targetValue = if (isBlinkingIntro) 78.dp else 64.dp,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessLow
@@ -194,32 +206,33 @@ fun SideEdgeHandleTab(
         label = "handle_morph_height"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (isBlinkingIntro) CrimsonGlow.copy(alpha = pulseAlpha.value) else SpecularHairline,
-        animationSpec = tween(300),
+        targetValue = if (isBlinkingIntro) CrimsonGlow.copy(alpha = pulseAlpha.value) else BloodRed.copy(alpha = 0.55f),
+        animationSpec = tween(280),
         label = "handle_border"
     )
     val fillColor by animateColorAsState(
-        targetValue = if (isBlinkingIntro) BloodRed.copy(alpha = 0.42f * pulseAlpha.value) else DevilSurface.copy(alpha = 0.72f),
-        animationSpec = tween(300),
+        targetValue = if (isBlinkingIntro) {
+            BloodRed.copy(alpha = 0.42f * pulseAlpha.value)
+        } else {
+            DevilSurface.copy(alpha = 0.78f)
+        },
+        animationSpec = tween(280),
         label = "handle_fill"
     )
 
     var dragAccum by remember { mutableFloatStateOf(0f) }
 
+    // Flush edge touch box makes dragging & tapping the slim 8.dp glass pill effortless
     Box(
         modifier = Modifier
-            .alpha(if (isBlinkingIntro) 1f else state.handleOpacity)
-            .width(tabWidth)
-            .height(tabHeight)
-            .clip(tabShape)
-            .background(fillColor)
-            .border(if (isBlinkingIntro) 1.2.dp else 0.6.dp, borderColor, tabShape)
+            .width(20.dp)
+            .height(82.dp)
             .pointerInput(isLeft) {
                 detectHorizontalDragGestures(
                     onDragStart = { dragAccum = 0f },
                     onHorizontalDrag = { _, dragAmount ->
                         dragAccum += dragAmount
-                        val thresholdMet = if (isLeft) dragAccum > 12f else dragAccum < -12f
+                        val thresholdMet = if (isLeft) dragAccum > 10f else dragAccum < -10f
                         if (thresholdMet) {
                             dragAccum = 0f
                             onExpand()
@@ -233,27 +246,42 @@ fun SideEdgeHandleTab(
                 onClick = onExpand
             )
             .testTag("overlay_handle_bar"),
-        contentAlignment = Alignment.Center
+        contentAlignment = if (isLeft) Alignment.CenterStart else Alignment.CenterEnd
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+        Box(
+            modifier = Modifier
+                .alpha(if (isBlinkingIntro) 1f else state.handleOpacity.coerceAtLeast(0.75f))
+                .width(tabWidth)
+                .height(tabHeight)
+                .clip(tabShape)
+                .background(fillColor)
+                .border(if (isBlinkingIntro) 1.dp else 0.6.dp, borderColor, tabShape),
+            contentAlignment = Alignment.Center
         ) {
-            if (state.isRecording || state.cooldownRemainingSec > 0) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (state.isRecording || state.cooldownRemainingSec > 0) {
+                    Box(
+                        modifier = Modifier
+                            .size(3.5.dp)
+                            .clip(CircleShape)
+                            .background(CrimsonGlow)
+                    )
+                }
                 Box(
                     modifier = Modifier
-                        .size(4.dp)
+                        .width(if (isBlinkingIntro) 3.5.dp else 2.5.dp)
+                        .height(if (isBlinkingIntro) 38.dp else 32.dp)
                         .clip(CircleShape)
-                        .background(BloodRed)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(CrimsonGlow, BloodRed, CrimsonGlow)
+                            )
+                        )
                 )
             }
-            Box(
-                modifier = Modifier
-                    .width(if (isBlinkingIntro) 4.dp else 2.5.dp)
-                    .height(if (isBlinkingIntro) 34.dp else 26.dp)
-                    .clip(CircleShape)
-                    .background(if (isBlinkingIntro) TextPrimary else Color.White.copy(alpha = 0.78f))
-            )
         }
     }
 }
@@ -437,19 +465,16 @@ fun OverlayExpandedPanel(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val dockStrip: @Composable () -> Unit = {
-                        SideQuickAppDock(
-                            dockApps = state.dockApps,
-                            glassOpacity = state.glassOpacity,
-                            onLaunchApp = onLaunchDockApp,
-                            onAddClick = {
-                                onRequestDockCandidates()
-                                showDockPicker = true
-                            }
-                        )
-                    }
-
-                    if (isLeft) dockStrip()
+                    // Always anchor Left Floating Quick-App Dock cleanly on the left side
+                    SideQuickAppDock(
+                        dockApps = state.dockApps,
+                        glassOpacity = state.glassOpacity,
+                        onLaunchApp = onLaunchDockApp,
+                        onAddClick = {
+                            onRequestDockCandidates()
+                            showDockPicker = true
+                        }
+                    )
 
                     Column(
                         modifier = Modifier
@@ -460,7 +485,7 @@ fun OverlayExpandedPanel(
                             .verticalScroll(rememberScrollState())
                             .padding(14.dp)
                             .testTag("overlay_expanded_panel"),
-                        verticalArrangement = Arrangement.spacedBy(11.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         // Header + Live Telemetry Monitor
                         Row(
@@ -470,13 +495,13 @@ fun OverlayExpandedPanel(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text("DEVIL", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
-                                    Text(" / ", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = BloodRed)
+                                    Text("DEVIL", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = BloodRed)
+                                    Text(" / ", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = CrimsonGlow)
                                     Text("BOOST", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
                                 }
                                 Text(
-                                    text = "${state.activeGameName}  •  Live Telemetry Monitor",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    text = "${state.activeGameName}  •  ${formatTimer(state.sessionElapsedSeconds)}",
+                                    style = MaterialTheme.typography.bodySmall.tnum(),
                                     color = TextSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -488,29 +513,68 @@ fun OverlayExpandedPanel(
                             }
                         }
 
-                        // Tabular Live HUD (FPS, Battery Temp w/ 42C pulse warning, Timer)
+                        // Live Ping Sparkline + Real FPS + Real °C HUD
                         val thermalWarn = state.stats.batteryTempCelsius >= 42f
+                        val pingVal = state.stats.pingMs
+                        val pingColor = when {
+                            pingVal == null -> TextSecondary
+                            pingVal < 60 -> StatusOptimal
+                            pingVal < 120 -> StatusWarning
+                            else -> BloodRed
+                        }
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(DevilBlack.copy(alpha = 0.45f))
+                                .background(DevilBlack.copy(alpha = 0.48f))
                                 .border(
                                     width = if (thermalWarn) 1.dp else 0.6.dp,
                                     color = if (thermalWarn) BloodRed.copy(alpha = 0.75f) else SpecularHairline,
                                     shape = RoundedCornerShape(16.dp)
                                 )
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("PING", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = TextSecondary)
+                                    Text(
+                                        text = if (pingVal != null) "$pingVal ms" else "-- ms",
+                                        style = MaterialTheme.typography.labelMedium.tnum(),
+                                        color = pingColor
+                                    )
+                                }
+                                LivePingSparkline(
+                                    samples = state.pingHistory,
+                                    lineColor = pingColor,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(24.dp)
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .width(0.6.dp)
+                                    .height(34.dp)
+                                    .background(SpecularHairline)
+                            )
+
                             MinimalHudMetric("FPS", "${state.stats.estimatedFps}", TextPrimary)
                             MinimalHudMetric(
-                                if (thermalWarn) "TEMP HIGH" else "TEMP",
+                                if (thermalWarn) "HIGH" else "TEMP",
                                 String.format(Locale.US, "%.1f°C", state.stats.batteryTempCelsius),
                                 if (thermalWarn) BloodRed else TextPrimary
                             )
-                            MinimalHudMetric("TIMER", formatTimer(state.sessionElapsedSeconds), TextPrimary)
                         }
 
                         if (state.statusBanner != null) {
@@ -526,7 +590,7 @@ fun OverlayExpandedPanel(
                             )
                         }
 
-                        // 3-Segment iOS Mode Switcher
+                        // 3-Segment iOS Mode Switcher (Battery Saver / Balanced / Devil Mode)
                         DevilIosSegmentedControl(
                             items = PerformanceMode.entries,
                             selectedItem = state.performanceMode,
@@ -540,39 +604,43 @@ fun OverlayExpandedPanel(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        // Capsule Brightness & Media Volume Sliders
+                        // Vertical iOS Control Center Brightness & Volume Capsules beside quick action tiles
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            IosWhiteCapsuleSlider(
-                                icon = Icons.Default.Brightness6,
-                                label = "Brightness",
-                                value = state.brightness,
-                                onValueChange = onBrightnessChange,
-                                modifier = Modifier.weight(1f)
-                            )
-                            IosWhiteCapsuleSlider(
-                                icon = Icons.AutoMirrored.Filled.VolumeUp,
-                                label = "Volume",
-                                value = state.mediaVolume,
-                                onValueChange = onVolumeChange,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Row(
+                                modifier = Modifier.weight(0.95f),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                VerticalIosCapsuleSlider(
+                                    icon = Icons.Default.Brightness6,
+                                    label = "Brightness",
+                                    value = state.brightness,
+                                    onValueChange = onBrightnessChange,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                VerticalIosCapsuleSlider(
+                                    icon = Icons.AutoMirrored.Filled.VolumeUp,
+                                    label = "Volume",
+                                    value = state.mediaVolume,
+                                    onValueChange = onVolumeChange,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            Column(
+                                modifier = Modifier.weight(1.25f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                IosControlTile(Icons.Default.DoNotDisturbOn, "Focus Mode", state.focusModeEnabled, onToggleFocusMode, Modifier.fillMaxWidth())
+                                IosControlTile(Icons.Default.CameraAlt, "Screenshot", false, onScreenshot, Modifier.fillMaxWidth())
+                            }
                         }
 
-                        // Clean 2x5 iOS Control Tiles
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IosControlTile(Icons.Default.DoNotDisturbOn, "Focus Mode", state.focusModeEnabled, onToggleFocusMode, Modifier.weight(1f))
-                            IosControlTile(Icons.Default.NotificationsOff, "Alert Guard", state.alertGuardEnabled, onToggleAlertGuard, Modifier.weight(1f))
-                        }
-
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            IosControlTile(Icons.Default.CameraAlt, "Screenshot", false, onScreenshot, Modifier.weight(1f))
                             RecordWithMicTile(state.isRecording, state.micEnabled, onToggleRecord, onToggleMic, Modifier.weight(1f))
-                        }
-
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             IosControlTile(
                                 icon = Icons.Default.GpsFixed,
                                 label = "Pro Crosshair",
@@ -583,6 +651,10 @@ fun OverlayExpandedPanel(
                                 },
                                 modifier = Modifier.weight(1f)
                             )
+                        }
+
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            IosControlTile(Icons.Default.NotificationsOff, "Alert Guard", state.alertGuardEnabled, onToggleAlertGuard, Modifier.weight(1f))
                             IosControlTile(
                                 icon = Icons.Default.GraphicEq,
                                 label = "Voice & SFX",
@@ -658,8 +730,6 @@ fun OverlayExpandedPanel(
                             )
                         }
                     }
-
-                    if (!isLeft) dockStrip()
                 }
             }
 
@@ -786,7 +856,62 @@ private fun MinimalHudMetric(label: String, value: String, color: Color) {
 }
 
 @Composable
-private fun IosWhiteCapsuleSlider(
+private fun LivePingSparkline(
+    samples: List<Int>,
+    lineColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        if (samples.isEmpty()) {
+            drawLine(
+                color = SpecularHighlight.copy(alpha = 0.25f),
+                start = Offset(0f, size.height * 0.65f),
+                end = Offset(size.width, size.height * 0.65f),
+                strokeWidth = 1.5.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            return@Canvas
+        }
+        val pts = if (samples.size == 1) listOf(samples.first(), samples.first()) else samples
+        val minVal = (pts.minOrNull() ?: 0).coerceAtMost(20).toFloat()
+        val maxVal = (pts.maxOrNull() ?: 100).coerceAtLeast(minVal.toInt() + 25).toFloat()
+        val range = (maxVal - minVal).coerceAtLeast(10f)
+        val stepX = size.width / (pts.size - 1).coerceAtLeast(1)
+
+        val linePath = Path()
+        val fillPath = Path()
+        pts.forEachIndexed { idx, ms ->
+            val x = idx * stepX
+            val norm = ((ms - minVal) / range).coerceIn(0f, 1f)
+            val y = size.height - (norm * size.height * 0.8f) - size.height * 0.1f
+            if (idx == 0) {
+                linePath.moveTo(x, y)
+                fillPath.moveTo(x, size.height)
+                fillPath.lineTo(x, y)
+            } else {
+                linePath.lineTo(x, y)
+                fillPath.lineTo(x, y)
+            }
+        }
+        fillPath.lineTo(size.width, size.height)
+        fillPath.close()
+
+        drawPath(
+            path = fillPath,
+            brush = Brush.verticalGradient(
+                listOf(lineColor.copy(alpha = 0.28f), Color.Transparent)
+            )
+        )
+        drawPath(
+            path = linePath,
+            color = lineColor,
+            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+
+@Composable
+private fun VerticalIosCapsuleSlider(
     icon: ImageVector,
     label: String,
     value: Float,
@@ -795,48 +920,49 @@ private fun IosWhiteCapsuleSlider(
 ) {
     BoxWithConstraints(
         modifier = modifier
-            .height(48.dp)
-            .clip(CircleShape)
-            .background(DevilBlack.copy(alpha = 0.55f))
-            .border(0.6.dp, SpecularHairline, CircleShape)
+            .height(108.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(DevilBlack.copy(alpha = 0.56f))
+            .border(0.6.dp, SpecularHairline, RoundedCornerShape(22.dp))
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
-                    val fraction = (offset.x / size.width.toFloat()).coerceIn(0.05f, 1f)
+                    val fraction = (1f - (offset.y / size.height.toFloat())).coerceIn(0.05f, 1f)
                     onValueChange(fraction)
                 }
             }
             .pointerInput(Unit) {
-                detectHorizontalDragGestures { change, _ ->
+                detectVerticalDragGestures { change, _ ->
                     change.consume()
-                    val fraction = (change.position.x / size.width.toFloat()).coerceIn(0.05f, 1f)
+                    val fraction = (1f - (change.position.y / size.height.toFloat())).coerceIn(0.05f, 1f)
                     onValueChange(fraction)
                 }
-            }
+            },
+        contentAlignment = Alignment.BottomCenter
     ) {
         val fillFraction = value.coerceIn(0.05f, 1f)
         Box(
             modifier = Modifier
-                .fillMaxHeight()
-                .fillMaxWidth(fillFraction)
+                .fillMaxWidth()
+                .fillMaxHeight(fillFraction)
                 .background(Color.White.copy(alpha = 0.88f))
         )
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 13.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = if (fillFraction > 0.25f) DevilBlack else TextPrimary,
-                modifier = Modifier.size(18.dp)
-            )
             Text(
                 text = "${(fillFraction * 100).toInt()}%",
                 style = MaterialTheme.typography.labelSmall.tnum(),
-                color = if (fillFraction > 0.82f) DevilBlack else TextPrimary
+                color = if (fillFraction > 0.85f) DevilBlack else TextPrimary
+            )
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (fillFraction > 0.28f) DevilBlack else TextPrimary,
+                modifier = Modifier.size(18.dp)
             )
         }
     }

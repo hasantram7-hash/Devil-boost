@@ -4,7 +4,7 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 
 enum class PerformanceMode(val label: String, val gameManagerMode: Int) {
-    BATTERY_SAVER("Battery", 3),
+    BATTERY_SAVER("Battery Saver", 3),
     BALANCED("Balanced", 1),
     DEVIL_MODE("Devil Mode", 2)
 }
@@ -82,7 +82,8 @@ data class DeviceStats(
     val freeStorageGb: Float = 0f,
     val usedStoragePercent: Int = 0,
     val refreshRateHz: Int = 60,
-    val estimatedFps: Int = 60
+    val estimatedFps: Int = 60,
+    val pingMs: Int? = null
 )
 
 data class DeviceDiagnostics(

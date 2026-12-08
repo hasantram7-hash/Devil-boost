@@ -120,6 +120,10 @@ class OverlayPanelService :
     private var activeGamePackage: String? = null
     private var activeGameName: String = "Game Session"
     private var sessionStartMs: Long = 0L
+    private var lastLaunchCommandMs: Long = 0L
+    private var lastPingCheckMs: Long = 0L
+    private var latestPingMs: Int? = null
+    private var pingInFlight = false
     private val tempSamples = mutableListOf<Float>()
     private val fpsSamples = mutableListOf<Int>()
     private val ramSamples = mutableListOf<Int>()
@@ -225,6 +229,7 @@ class OverlayPanelService :
                 val name = intent.getStringExtra(EXTRA_GAME_NAME) ?: "Game"
                 if (pkg != null) {
                     isPreviewForced = false
+                    lastLaunchCommandMs = System.currentTimeMillis()
                     onGameEnteredForeground(pkg, name)
                 }
             }
@@ -325,28 +330,39 @@ class OverlayPanelService :
         monitorJob?.cancel()
         monitorJob = serviceScope.launch {
             var tickCount = 0
+            var cachedGames = repository.loadGames()
             while (true) {
                 if (!isScreenInteractive) {
-                    delay(3500L)
+                    delay(1500L)
                     continue
                 }
 
-                val games = repository.loadGames()
-                val gameMap = games.associateBy { it.packageName }
-                val fgPkg = if (gameModeController.checkPermissions().usageStatsGranted) {
+                if (tickCount % 4 == 0 || cachedGames.isEmpty()) {
+                    cachedGames = repository.loadGames()
+                }
+                val gameMap = cachedGames.associateBy { it.packageName }
+                val perms = gameModeController.checkPermissions()
+                val fgPkg = if (perms.usageStatsGranted) {
                     gameWatcher.getForegroundPackageName()
                 } else {
                     null
                 }
 
+                val now = System.currentTimeMillis()
                 val fgGame = fgPkg?.let { gameMap[it] }
-                val shouldShow = isPreviewForced || (fgGame != null && fgGame.panelEnabled)
+                val inLaunchGrace = (now - lastLaunchCommandMs) in 0L..3500L
 
                 if (fgGame != null && fgGame.packageName != activeGamePackage) {
                     onGameEnteredForeground(fgGame.packageName, fgGame.appName)
-                } else if (fgPkg != null && fgPkg != packageName && fgGame == null && !isPreviewForced && activeGamePackage != null) {
-                    finishActiveSession(showSummary = true)
+                } else if (fgPkg != null && fgGame == null && !isPreviewForced && activeGamePackage != null && !inLaunchGrace) {
+                    val showSummary = fgPkg != packageName
+                    finishActiveSession(showSummary = showSummary)
                 }
+
+                val activeGameEntry = activeGamePackage?.let { gameMap[it] }
+                val shouldShow = isPreviewForced ||
+                    (fgGame != null && fgGame.panelEnabled) ||
+                    (activeGamePackage != null && (activeGameEntry?.panelEnabled ?: true))
 
                 if (shouldShow) {
                     if (!isHandleAttached) {
@@ -356,16 +372,34 @@ class OverlayPanelService :
                     syncCrosshairWindow()
                     syncEdgeGuardWindows()
 
+                    if (!pingInFlight && now - lastPingCheckMs >= 2000L) {
+                        lastPingCheckMs = now
+                        pingInFlight = true
+                        serviceScope.launch {
+                            try {
+                                val measured = repository.measurePingMs()
+                                latestPingMs = measured
+                                if (measured != null) {
+                                    hudState = hudState.copy(
+                                        pingHistory = (hudState.pingHistory + measured).takeLast(16)
+                                    )
+                                }
+                            } finally {
+                                pingInFlight = false
+                            }
+                        }
+                    }
+
                     val stats = repository.snapshotDeviceStats(
                         estimatedFps = hudState.stats.estimatedFps
-                    )
+                    ).copy(pingMs = latestPingMs)
                     val elapsedSec = if (sessionStartMs > 0L) {
-                        ((System.currentTimeMillis() - sessionStartMs) / 1000L).coerceAtLeast(0L)
+                        ((now - sessionStartMs) / 1000L).coerceAtLeast(0L)
                     } else {
                         0L
                     }
 
-                    if (activeGamePackage != null && tickCount % 4 == 0) {
+                    if (activeGamePackage != null && tickCount % 8 == 0) {
                         tempSamples += stats.batteryTempCelsius
                         ramSamples += stats.ramUsagePercent
                         fpsSamples += stats.estimatedFps
@@ -382,12 +416,11 @@ class OverlayPanelService :
                         brightness = gameModeController.getSystemBrightness(),
                         mediaVolume = gameModeController.getMediaVolume()
                     )
-                    tickCount++
-                    delay(if (hudState.isExpanded) 1000L else 2500L)
                 } else {
                     collapseAndDetachForIdle()
-                    delay(2800L)
                 }
+                tickCount++
+                delay(500L)
             }
         }
     }
@@ -412,16 +445,45 @@ class OverlayPanelService :
     }
 
     private fun onGameEnteredForeground(pkg: String, name: String) {
+        val previousPkg = activeGamePackage
+        val previousName = activeGameName
+        val previousStart = sessionStartMs
+        val prevTemps = tempSamples.toList()
+        val prevFps = fpsSamples.toList()
+        val prevRam = ramSamples.toList()
+
+        activeGamePackage = pkg
+        activeGameName = name
+        sessionStartMs = System.currentTimeMillis()
+        tempSamples.clear()
+        fpsSamples.clear()
+        ramSamples.clear()
+
         serviceScope.launch {
-            if (activeGamePackage != null && activeGamePackage != pkg) {
-                finishActiveSession(showSummary = false)
+            if (previousPkg != null && previousPkg != pkg && previousStart > 0L) {
+                val duration = System.currentTimeMillis() - previousStart
+                if (duration >= 5_000L) {
+                    val avgTemp = if (prevTemps.isNotEmpty()) prevTemps.average().toFloat()
+                    else repository.snapshotDeviceStats().batteryTempCelsius
+                    val peakTemp = prevTemps.maxOrNull() ?: avgTemp
+                    val avgFpsVal = if (prevFps.isNotEmpty()) prevFps.average().toInt()
+                    else hudState.stats.estimatedFps
+                    val avgRamVal = if (prevRam.isNotEmpty()) prevRam.average().toInt()
+                    else repository.snapshotDeviceStats().ramUsagePercent
+                    repository.recordGameSession(
+                        GameSessionEntity(
+                            gamePackage = previousPkg,
+                            gameName = previousName,
+                            startTimeMs = previousStart,
+                            durationMs = duration,
+                            avgTempCelsius = avgTemp,
+                            peakTempCelsius = peakTemp,
+                            avgFps = avgFpsVal,
+                            avgRamPercent = avgRamVal
+                        )
+                    )
+                }
             }
-            activeGamePackage = pkg
-            activeGameName = name
-            sessionStartMs = System.currentTimeMillis()
-            tempSamples.clear()
-            fpsSamples.clear()
-            ramSamples.clear()
 
             val profile = repository.getProfileForPackage(pkg)
             val mode = profile?.performanceMode?.let {
